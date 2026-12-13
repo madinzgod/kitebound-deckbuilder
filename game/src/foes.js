@@ -26,6 +26,15 @@ export const FOES = {
   stampCollector:{ name:"The Stamp Collector", art:"🎩", hp:[84,92], tier:3, elite:true,
     moves:[{kind:"atk", dmg:12, weak:1, label:"⚔ 12 + Weak"}, {kind:"atk", dmg:8, hits:3, label:"⚔ 8×3"},
            {kind:"buff", str:3, label:"⬆ Strength"}] },
+  stormEel:   { name:"Storm Eel", art:"⚡", hp:[30,38], tier:2,
+    moves:[{kind:"atk", dmg:5, hits:3, label:"⚔ 5×3"}, {kind:"buff", str:2, label:"⬆ Strength"},
+           {kind:"atk", dmg:12, label:"⚔ 12"}] },
+  mailMimic:  { name:"Mail Mimic", art:"📦", hp:[38,46], tier:2,
+    moves:[{kind:"atk", dmg:10, label:"⚔ 10"}, {kind:"def", block:12, label:"🛡 Block"},
+           {kind:"atk", dmg:7, weak:1, label:"⚔ 7 + Weak"}] },
+  thunderRoc: { name:"Thunder Roc", art:"🦅", hp:[88,98], tier:3, elite:true,
+    moves:[{kind:"atk", dmg:11, hits:2, label:"⚔ 11×2"}, {kind:"atk", dmg:18, vuln:1, label:"⚔ 18 + Vuln"},
+           {kind:"buff", str:2, label:"⬆ Strength"}] },
   // boss
   postmaster: { name:"The Undeliverable Postmaster", art:"👹", hp:[132,132], tier:4, boss:true,
     moves:[{kind:"atk", dmg:13, label:"⚔ 13"}, {kind:"buff", str:2, label:"⬆ Strength"},
@@ -46,12 +55,18 @@ export function currentMove(foe) { return foe.moves[foe.moveIdx % foe.moves.leng
 
 export function encounterFor(nodeKind, row, rng) {
   if (nodeKind === "boss") return ["postmaster"];
-  if (nodeKind === "elite") return [rng() < 0.5 ? "captainSquall" : "stampCollector"];
+  if (nodeKind === "elite") {
+    const elites = ["captainSquall", "stampCollector", "thunderRoc"];
+    const pick = elites[Math.floor(rng() * elites.length)];
+    return rng() < 0.45 ? [pick, "inkImp"] : [pick];
+  }
   const early = [["puffSprite"], ["inkImp"], ["parcelPirate"], ["puffSprite","inkImp"]];
   const mid = [["hailHound"], ["fogWitch"], ["parcelPirate","inkImp"], ["galeGolem"],
-               ["hailHound","puffSprite"], ["fogWitch","inkImp"]];
+               ["hailHound","puffSprite"], ["fogWitch","inkImp"], ["stormEel"],
+               ["mailMimic"], ["stormEel","puffSprite"]];
   const late = [["galeGolem","inkImp"], ["hailHound","fogWitch"], ["galeGolem"],
-                ["fogWitch","hailHound"], ["parcelPirate","hailHound"]];
+                ["fogWitch","hailHound"], ["parcelPirate","hailHound"],
+                ["mailMimic","stormEel"], ["galeGolem","fogWitch"]];
   const table = row <= 2 ? early : row <= 5 ? mid : late;
   return table[Math.floor(rng() * table.length)];
 }

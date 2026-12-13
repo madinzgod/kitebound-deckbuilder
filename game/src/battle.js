@@ -13,8 +13,10 @@ export function shuffle(list, rng) {
 }
 
 export function startBattle(run, foeIds, rng) {
-  const scale = run.floor * 1.5;
+  const asc = run.ascension || 0;
+  const scale = run.floor * 1.5 + asc * 4;
   const foes = foeIds.map(id => spawnFoe(id, rng, scale));
+  if (asc >= 2) for (const f of foes) f.str += 1;
   const has = (id) => run.relics.some(r => r.id === id);
   return {
     foes, turn: 1, energy: 3 + (has("brassCompass") ? 1 : 0), maxEnergy: 3,
@@ -22,8 +24,25 @@ export function startBattle(run, foeIds, rng) {
     discardPile: [], exhaustPile: [],
     heroBlock: has("stormBell") ? 8 : 0, heroStr: has("ironKite") ? 1 : 0,
     heroWeak: 0, heroVuln: 0, log: [], over: null,
+    charge: has("copperRod") ? 2 : 0, maxCharge: 5,
+    keepBlock: has("waxAegis"),
     extraDraw: has("paperCrane") ? 1 : 0,
+    turnDraw: 5 + (has("featherSatchel") ? 1 : 0),
   };
+}
+// Honest forecast: total incoming damage next enemy phase, before Block.
+export function incomingDamage(b) {
+  let total = 0, hits = 0;
+  for (const foe of b.foes) {
+    if (foe.hp <= 0) continue;
+    const move = currentMove(foe);
+    if (move.kind !== "atk") continue;
+    let per = move.dmg + foe.str;
+    if (foe.weak > 0) per = Math.floor(per * 0.75);
+    if (b.heroVuln > 0) per = Math.floor(per * 1.5);
+    total += per * (move.hits || 1); hits += move.hits || 1;
+  }
+  return { total, hits, afterBlock: Math.max(0, total - b.heroBlock) };
 }
 
 export function drawCards(b, n, rng) {
@@ -65,7 +84,8 @@ export function playCard(run, b, cardUid, targetIdx, rng) {
   const targets = d.all ? b.foes.filter(f => f.hp > 0)
     : [b.foes[targetIdx] ?? b.foes.find(f => f.hp > 0)].filter(Boolean);
   if (d.dmg) {
-    const per = Math.max(0, d.dmg + b.heroStr - (b.heroWeak > 0 ? Math.ceil(d.dmg * 0.25) : 0));
+    const per = Math.max(0, d.dmg + b.heroStr + b.charge -
+      (b.heroWeak > 0 ? Math.ceil(d.dmg * 0.25) : 0));
     for (const foe of targets)
       for (let h = 0; h < (d.hits || 1); h++)
         if (foe.hp > 0) damageFoe(b, foe, per, events);
@@ -74,6 +94,10 @@ export function playCard(run, b, cardUid, targetIdx, rng) {
     if (d.vuln) foe.vuln += d.vuln;
     if (d.weak) foe.weak += d.weak;
     if (d.poison) foe.poison += d.poison;
+  }
+  if (d.charge) {
+    b.charge = Math.min(b.maxCharge, b.charge + d.charge);
+    events.push({ kind:"charge", n:b.charge });
   }
   if (d.block) { b.heroBlock += d.block; events.push({ kind:"heroBlock", n:d.block }); }
   if (d.str) { b.heroStr += d.str; events.push({ kind:"heroStr", n:d.str }); }
@@ -99,10 +123,27 @@ function hurtHero(run, b, raw, events) {
   if (run.hp <= 0) b.over = "lost";
 }
 
+export function usePotion(run, b, potionId) {
+  const events = [];
+  if (potionId === "stormTea") {
+    const n = Math.min(14, run.maxHp - run.hp);
+    run.hp += n; events.push({ kind:"heal", n });
+  } else if (potionId === "voltFlask") {
+    b.energy += 2; b.charge = Math.min(b.maxCharge, b.charge + 2);
+    events.push({ kind:"charge", n:b.charge });
+  } else if (potionId === "inkBomb") {
+    for (const foe of b.foes) if (foe.hp > 0) damageFoe(b, foe, 10, events);
+    if (b.foes.every(f => f.hp <= 0)) b.over = "won";
+  }
+  b.log.push(`Used a potion.`);
+  return events;
+}
+
 export function endTurn(run, b, rng) {
   const events = [];
-  b.discardPile.push(...b.hand);
-  b.hand = [];
+  const retained = b.hand.filter(c => cardDef(c).retain);
+  b.discardPile.push(...b.hand.filter(c => !cardDef(c).retain));
+  b.hand = retained;
   for (const foe of b.foes) {
     if (foe.hp <= 0 || b.over) continue;
     if (foe.poison > 0) {
@@ -134,10 +175,11 @@ export function endTurn(run, b, rng) {
   if (!b.over) {
     b.turn++;
     b.energy = b.maxEnergy;
-    b.heroBlock = 0;
+    b.heroBlock = b.keepBlock ? Math.floor(b.heroBlock / 2) : 0;
+    b.charge = Math.max(0, b.charge - 1);
     b.heroWeak = Math.max(0, b.heroWeak - 1);
     b.heroVuln = Math.max(0, b.heroVuln - 1);
-    drawCards(b, 5, rng);
+    drawCards(b, b.turnDraw || 5, rng);
   }
   return events;
 }

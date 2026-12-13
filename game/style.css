@@ -189,3 +189,74 @@ html,body{height:100%;overflow:hidden;background:#8fd8e8;
 .deck-grid .card{width:118px;height:166px;cursor:default}
 .deck-grid .card:hover{transform:none!important}
 .deck-grid .cart{height:52px;font-size:36px}.deck-grid .ctext{font-size:11.5px}
+
+/* ---------- V2: storm-dusk judge view ---------- */
+.fig{width:100%;height:100%;display:block}
+.hero-figure{width:168px;height:168px;font-size:0}
+.foe .figure{width:148px;height:148px;font-size:0}
+.foe.boss .figure{width:216px;height:206px}
+.foe.elite .figure{width:172px;height:172px}
+.foes{gap:18px}
+.card .cart{overflow:hidden;padding:0}
+.card .cart .fig{width:100%;height:100%}
+.card.rarity-rare{border-color:#8a5a00;box-shadow:0 0 0 2px #ffb703,0 12px 28px rgba(255,183,3,.45)}
+.card.rarity-uncommon{border-color:#0b4f63;box-shadow:0 0 0 2px #7fe3f0,var(--shadow)}
+.arch-tag{border-radius:999px;padding:0 7px;margin-right:5px;color:#fff;font-size:10px}
+.arch-tag.thunder{background:#b5760a}.arch-tag.tailwind{background:#0e7c86}.arch-tag.waxguard{background:#7b5ea7}
+.hand .card{margin:0 -7px}
+.forecast{position:absolute;top:44px;left:50%;transform:translateX(-50%);z-index:16;
+  background:rgba(18,40,61,.88);color:#ffe9bd;border:2px solid #ffb703;border-radius:999px;
+  padding:4px 20px;font-weight:800;font-size:15px;white-space:nowrap}
+.forecast .danger{color:#ff8f7a}.forecast .safe{color:#8fe3a8}
+.turn-banner{top:6px}
+.storm-meter{position:absolute;left:30px;bottom:288px;z-index:20;background:rgba(18,40,61,.9);
+  color:#ffe9bd;border:2.5px solid #ffb703;border-radius:14px;padding:6px 14px;text-align:center;
+  font-weight:900;box-shadow:var(--shadow)}
+.storm-meter .pips{display:flex;gap:4px;justify-content:center;margin:3px 0}
+.storm-meter .pips i{width:16px;height:16px;border-radius:50%;border:2px solid #ffb703;background:transparent}
+.storm-meter .pips i.on{background:radial-gradient(circle at 35% 30%,#fff3b0,#ffb703)}
+.storm-meter small{font-size:11px;color:#bdeef7}
+.potion-row{position:absolute;right:196px;bottom:186px;z-index:20;display:flex;gap:7px}
+.potion{background:rgba(255,246,227,.95);border:2.5px solid var(--ink);border-radius:12px;
+  padding:4px 9px;font-size:19px;font-weight:900;cursor:pointer;color:var(--ink);
+  display:flex;flex-direction:column;align-items:center;line-height:1.05}
+.potion small{font-size:9.5px;letter-spacing:.4px}
+.potion:hover{background:var(--cream)}
+.combat-log{position:absolute;left:26px;bottom:404px;z-index:14;max-width:300px;
+  background:rgba(18,40,61,.62);color:#eaf7ff;border-radius:12px;padding:7px 13px;
+  font-size:13px;font-weight:700;line-height:1.45}
+.arch-row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.arch-btn{background:rgba(255,246,227,.94);border:3px solid var(--ink);border-radius:16px;
+  padding:10px 18px;cursor:pointer;color:var(--ink);display:flex;flex-direction:column;gap:3px;
+  max-width:230px;font-size:17px}
+.arch-btn small{font-size:12.5px;font-weight:600}
+.arch-btn.picked{background:var(--gold);box-shadow:0 5px 0 var(--ink)}
+.map-title{text-shadow:0 3px 0 rgba(9,44,66,.8)}
+.title-wrap{gap:10px}
+.game-title{font-size:76px}
+.map-node .island{fill:rgba(16,58,84,.55);stroke:none}
+.map-node .island-top{fill:rgba(42,157,92,.8);stroke:none}
+.map-node .node-label{font-size:15px;font-weight:900;fill:#fff;
+  paint-order:stroke;stroke:rgba(9,44,66,.85);stroke-width:4}
+.map-node.available circle{filter:drop-shadow(0 0 10px #ffb703)}
+
+/* V2 layout fixes after self-inspection */
+.arena{padding:18px 40px 6px 150px}
+.combat-log{left:20px;top:118px;bottom:auto;max-width:262px}
+.storm-meter{left:20px;bottom:300px}
+.forecast{top:auto;bottom:278px}
+.potion-row{right:42px;bottom:258px}
+.hand .card{width:142px;margin:0 -5px}
+.card .cname{font-size:15px;padding:10px 6px 2px 30px;text-align:left}
+.card .cost{width:36px;height:36px;font-size:19px}
+.choice-row .card .cname,.deck-grid .card .cname{padding-left:30px}
+
+/* V2 layout fixes round 2 */
+.combat-log{left:50%;transform:translateX(-50%);top:auto;bottom:8px;max-width:560px;
+  white-space:nowrap;border-radius:999px;padding:5px 18px}
+.forecast{bottom:48px}
+.potion-row{right:auto;left:18px;bottom:auto;top:-252px;flex-direction:column}
+.rarity{font-size:9.5px}
+.arch-tag{padding:0 5px;margin-right:3px;font-size:9px}
+.forecast{left:42%}
+.combat-log{left:36%;top:100px;bottom:auto}

@@ -1,15 +1,41 @@
-// Painted sky backdrop: gradient dawn, drifting clouds, floating post-islands,
-// kite strings. Pure canvas, redrawn on resize with a slow cloud drift.
+// Painted storm-dusk backdrop: deep teal storm sky over a gold horizon,
+// lightning-lit cloud banks, floating post-islands, rain streaks and kite
+// strings. Pure canvas, redrawn on resize with a slow cloud drift.
 export function paintSky(canvas, t = 0) {
   const ctx = canvas.getContext("2d");
   const W = canvas.width, H = canvas.height;
   const grad = ctx.createLinearGradient(0, 0, 0, H);
-  grad.addColorStop(0, "#5ec8e6");
-  grad.addColorStop(0.45, "#a5e3f2");
-  grad.addColorStop(0.78, "#ffe9bd");
-  grad.addColorStop(1, "#ffd9a0");
+  grad.addColorStop(0, "#123a5c");
+  grad.addColorStop(0.38, "#1d6a8c");
+  grad.addColorStop(0.68, "#7fc4c9");
+  grad.addColorStop(0.88, "#ffd9a0");
+  grad.addColorStop(1, "#ffb877");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H);
+
+  // storm cloud ceiling with a lightning glow
+  ctx.fillStyle = "rgba(13,38,64,.55)";
+  for (let x = -60; x < W + 80; x += 92) {
+    ctx.beginPath();
+    ctx.arc(x + Math.sin(x * 0.01 + t * 0.2) * 8, 6, 74, 0, 7); ctx.fill();
+  }
+  const glow = ctx.createRadialGradient(W * 0.3, H * 0.1, 10, W * 0.3, H * 0.1, 340);
+  glow.addColorStop(0, "rgba(255,240,170,.5)");
+  glow.addColorStop(1, "rgba(255,240,170,0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H * 0.6);
+  ctx.strokeStyle = "rgba(255,243,176,.85)"; ctx.lineWidth = 3; ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(W * 0.3, 30); ctx.lineTo(W * 0.285, 92); ctx.lineTo(W * 0.305, 92);
+  ctx.lineTo(W * 0.275, 168); ctx.stroke();
+
+  // rain streaks slanting through the storm light
+  ctx.strokeStyle = "rgba(220,245,255,.28)"; ctx.lineWidth = 1.6;
+  for (let i = 0; i < 70; i++) {
+    const rx = (i * 173 + t * 260) % (W + 60) - 30;
+    const ry = (i * 211 + t * 520) % H;
+    ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - 7, ry + 22); ctx.stroke();
+  }
 
   // sun with a stamp-ring halo
   const sx = W * 0.84, sy = H * 0.16;
@@ -28,7 +54,7 @@ export function paintSky(canvas, t = 0) {
   ];
   for (const [fx, fy, w] of islands) {
     const x = fx * W, y = fy * H;
-    ctx.fillStyle = "rgba(23,90,110,.5)";
+    ctx.fillStyle = "rgba(16,58,84,.62)";
     ctx.beginPath();
     ctx.moveTo(x - w / 2, y); ctx.lineTo(x + w / 2, y);
     ctx.lineTo(x + w * 0.18, y + w * 0.42); ctx.lineTo(x - w * 0.1, y + w * 0.5);
@@ -43,7 +69,7 @@ export function paintSky(canvas, t = 0) {
   }
 
   // clouds drifting with t
-  ctx.fillStyle = "rgba(255,255,255,.88)";
+  ctx.fillStyle = "rgba(240,248,255,.82)";
   for (let i = 0; i < 14; i++) {
     const seed = i * 197.3;
     const cx = ((seed + t * (6 + (i % 4) * 3)) % (W + 320)) - 160;
@@ -80,7 +106,7 @@ export function paintSky(canvas, t = 0) {
   }
 
   // foreground cloud bank the arena stands on
-  ctx.fillStyle = "rgba(255,255,255,.96)";
+  ctx.fillStyle = "rgba(238,246,252,.97)";
   for (let x = -40; x < W + 60; x += 74) {
     ctx.beginPath(); ctx.arc(x, H - 118 + Math.sin(x * 0.02) * 10, 58, 0, 7); ctx.fill();
   }

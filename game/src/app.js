@@ -2,10 +2,11 @@
 // floating post-islands, draft cards after every fight, read enemy intents,
 // spend energy wisely, and deliver the last letter to the Undeliverable
 // Postmaster. This file owns the run state and renders every screen.
-import { CARDS, STARTER_DECK, RELICS, makeCard, cardDef, needsTarget, draftChoices } from "./cards.js";
+import { CARDS, STARTER_DECK, RELICS, ARCHETYPES, POTIONS, makeCard, cardDef, needsTarget, draftChoices } from "./cards.js";
 import { encounterFor, currentMove } from "./foes.js";
 import { generateMap, unlockNext, NODE_ART, NODE_NAME } from "./run-map.js";
-import { startBattle, drawCards, playCard, endTurn } from "./battle.js";
+import { startBattle, drawCards, playCard, endTurn, incomingDamage, usePotion } from "./battle.js";
+import { heroArt, foeArt, cardArt } from "./art.js";
 import { paintSky } from "./sky.js";
 import { sfx, toggleMute } from "./audio.js";
 
@@ -20,12 +21,16 @@ let selectedUid = null;
 let screen = "title";
 let pendingNode = null;
 
-function newRun() {
+let chosenArch = "thunder", chosenAscension = 0;
+function newRun(arch = chosenArch, ascension = chosenAscension) {
   seed = (Date.now() % 2147483647) || 99991;
+  const bonus = (ARCHETYPES[arch]?.start || []).map(id => makeCard(id));
   run = {
     hp: 72, maxHp: 72, gold: 99, floor: 0, kills: 0, score: 0,
-    deck: STARTER_DECK.map(id => makeCard(id)),
-    relics: [], map: generateMap(rng), startedAt: Date.now(),
+    arch, ascension,
+    deck: [...STARTER_DECK.map(id => makeCard(id)), ...bonus],
+    relics: [], potions: ["stormTea", "voltFlask"],
+    map: generateMap(rng), startedAt: Date.now(),
   };
   battle = null; selectedUid = null;
 }
@@ -41,20 +46,27 @@ function syncTopbar() {
   document.getElementById("stat-gold").textContent = `✦ ${run.gold}`;
   document.getElementById("stat-floor").textContent = `Island ${Math.min(9, run.floor + 1)}/9`;
   document.getElementById("stat-deck").textContent = `Deck ${run.deck.length}`;
-  document.getElementById("stat-relics").textContent =
-    run.relics.map(r => r.art).join(" ") || "No relics yet";
+  const rel = document.getElementById("stat-relics");
+  rel.textContent = run.relics.map(r => r.art).join(" ") || "No relics yet";
+  rel.title = run.relics.map(r => `${r.name}: ${r.text}`).join("\n");
+  const archEl = document.getElementById("stat-arch");
+  if (archEl) archEl.textContent =
+    `${ARCHETYPES[run.arch]?.icon || ""} ${ARCHETYPES[run.arch]?.name || ""}` +
+    (run.ascension ? ` · Asc ${run.ascension}` : "");
 }
 function cardHTML(card, opts = {}) {
   const d = cardDef(card);
   const unplayable = opts.energy !== undefined && d.cost > opts.energy;
-  return `<div class="card ${d.type} ${card.upgraded ? "upgraded" : ""} ${unplayable ? "unplayable" : ""} ${opts.selected ? "selected" : ""}"
+  const archTag = d.arch
+    ? `<span class="arch-tag ${d.arch}">${ARCHETYPES[d.arch].icon} ${ARCHETYPES[d.arch].name}</span>` : "";
+  return `<div class="card ${d.type} rarity-${d.rarity} ${card.upgraded ? "upgraded" : ""} ${unplayable ? "unplayable" : ""} ${opts.selected ? "selected" : ""}"
     data-uid="${card.uid}" ${opts.style ? `style="${opts.style}"` : ""}>
     <div class="cost">${d.cost}</div>
     <div class="cname">${d.name}${card.upgraded ? "+" : ""}</div>
-    <div class="ctype">${d.type}</div>
-    <div class="cart">${d.art}</div>
+    <div class="ctype">${d.type}${d.retain ? " · Retain" : ""}${d.exhaust ? " · Exhaust" : ""}</div>
+    <div class="cart">${cardArt(card.id, d.type)}</div>
     <div class="ctext">${d.text}</div>
-    <div class="rarity">${d.rarity.toUpperCase()}</div>
+    <div class="rarity">${archTag}${d.rarity.toUpperCase()}</div>
   </div>`;
 }
 function statusChips(unit, isHero, b) {
@@ -74,19 +86,30 @@ function statusChips(unit, isHero, b) {
 /* ---------------- title ---------------- */
 function showTitle() {
   screen = "title"; syncTopbar();
-  const showcase = ["thunderSeal", "cycloneMail", "goldenRoute"].map(id => makeCard(id));
+  const showcase = ["thunderSeal", "stormCell", "heldLetter"].map(id => makeCard(id));
+  const archBtns = Object.entries(ARCHETYPES).map(([id, a]) =>
+    `<button class="arch-btn ${id === chosenArch ? "picked" : ""}" data-arch="${id}">
+       <b>${a.icon} ${a.name}</b><small>${a.text}</small></button>`).join("");
   stage.innerHTML = `<div class="title-wrap">
     <div class="game-title">KITE<span class="accent">BOUND</span></div>
-    <div class="tagline">🪁 Deck of the Storm Post — draft a deck, read every intent,
-      and deliver the last letter across nine floating islands to the Undeliverable Postmaster.</div>
+    <div class="tagline">🪁 Deck of the Storm Post — 45 cards, 12 foes, 10 relics, potions and
+      Storm Charge. Draft a deck, read every intent, deliver the last letter across nine islands.</div>
     <div class="title-cards">${showcase.map(c => cardHTML(c)).join("")}</div>
+    <div class="arch-row">${archBtns}
+      <button class="arch-btn" id="btn-asc"><b>▲ Ascension ${chosenAscension}</b>
+      <small>Harder foes, prouder stamp. Click to raise (0–3).</small></button></div>
     <button class="big-btn" id="btn-start">▶ Start the delivery run</button>
     <div class="howto">
-      <div><b>⚔ Battle</b><br>3 Energy a turn. Click a card, then a foe. Intents never lie.</div>
-      <div><b>🃏 Draft</b><br>Pick 1 of 3 cards after every fight. Build the deck that climbs.</div>
+      <div><b>⚔ Battle</b><br>3 Energy, Storm Charge, potions. Intents and forecasts never lie.</div>
+      <div><b>🃏 Draft</b><br>Pick 1 of 3 after every fight. Three archetypes, all cards upgradable.</div>
       <div><b>🗺 Route</b><br>Elites, rest islets, stamp shops and one very rude Postmaster.</div>
     </div>
   </div>`;
+  stage.querySelectorAll("[data-arch]").forEach(el =>
+    el.onclick = () => { chosenArch = el.dataset.arch; sfx.click(); showTitle(); });
+  document.getElementById("btn-asc").onclick = () => {
+    chosenAscension = (chosenAscension + 1) % 4; sfx.click(); showTitle();
+  };
   document.getElementById("btn-start").onclick = () => { sfx.reward(); newRun(); showMap(); };
 }
 
@@ -99,14 +122,18 @@ function showMap() {
     `<line class="map-edge" x1="${byId[a].x}" y1="${byId[a].y}" x2="${byId[b].x}" y2="${byId[b].y}"/>`).join("");
   const nodeSvg = nodes.map(n => `
     <g class="map-node ${n.state}" data-node="${n.id}">
+      <polygon class="island" points="${n.x - 52},${n.y + 18} ${n.x + 52},${n.y + 18} ${n.x + 14},${n.y + 58} ${n.x - 12},${n.y + 62}"/>
+      <ellipse class="island-top" cx="${n.x}" cy="${n.y + 18}" rx="52" ry="11"/>
       <circle cx="${n.x}" cy="${n.y}" r="${n.kind === "boss" ? 40 : 31}"/>
       <text x="${n.x}" y="${n.y + 2}">${NODE_ART[n.kind]}</text>
+      ${n.kind === "boss"
+        ? `<text class="node-label" x="${n.x}" y="${n.y - 52}">${NODE_NAME[n.kind]}</text>` : ""}
       <title>${NODE_NAME[n.kind]}</title>
     </g>`).join("");
   stage.innerHTML = `<div class="map-wrap">
-    <div class="map-title">🗺 The Storm Route</div>
-    <div class="map-sub">Pick a glowing island — ♥ ${run.hp}/${run.maxHp} · ✦ ${run.gold} stamps ·
-      deck of ${run.deck.length} · ${run.relics.length} relic${run.relics.length === 1 ? "" : "s"}</div>
+    <div class="map-title">🗺 The Storm Route — Island ${Math.min(9, run.floor + 1)}/9${run.ascension ? ` · Ascension ${run.ascension}` : ""}</div>
+    <div class="map-sub">${ARCHETYPES[run.arch].icon} ${ARCHETYPES[run.arch].name} route · ♥ ${run.hp}/${run.maxHp} · ✦ ${run.gold} stamps ·
+      deck of ${run.deck.length} · ${run.relics.length} relics · ${run.potions.length} potions — pick a glowing island</div>
     <svg id="map-svg" viewBox="0 0 1060 700">${edgeSvg}${nodeSvg}</svg>
     <div class="map-legend"><span>⚔️ battle</span><span>💀 elite</span><span>🏕️ rest</span>
       <span>🛒 shop</span><span>❓ letter</span><span>🎁 parcel</span><span>👑 boss</span></div>
@@ -147,9 +174,9 @@ function showBattle(banner = "") {
     const move = currentMove(foe);
     const intentClass = move.kind === "atk" ? "atk" : move.kind === "buff" ? "buff" : "def";
     const intentIcon = move.kind === "atk" ? "⚔ Intent" : move.kind === "buff" ? "⬆ Intent" : "🛡 Intent";
-    return `<div class="foe ${foe.boss ? "boss" : ""} ${selectedUid ? "targetable" : ""}" data-foe="${i}">
+    return `<div class="foe ${foe.boss ? "boss" : ""} ${foe.elite ? "elite" : ""} ${selectedUid ? "targetable" : ""}" data-foe="${i}">
       <div class="intent ${intentClass}">${intentIcon}: ${move.label}</div>
-      <div class="figure">${foe.art}</div>
+      <div class="figure">${foeArt(foe.id)}</div>
       <div class="nameplate">${foe.name}
         <div class="hpbar"><i style="width:${100 * foe.hp / foe.maxHp}%"></i>
         <span>♥ ${foe.hp}/${foe.maxHp}</span></div>
@@ -158,16 +185,26 @@ function showBattle(banner = "") {
     </div>`;
   }).join("");
   const handHTML = b.hand.map((card, i) => {
-    const rot = (i - (b.hand.length - 1) / 2) * 4;
-    const lift = Math.abs(i - (b.hand.length - 1) / 2) * 7;
+    const rot = (i - (b.hand.length - 1) / 2) * 2.6;
+    const lift = Math.abs(i - (b.hand.length - 1) / 2) * 5;
     return cardHTML(card, { energy: b.energy, selected: card.uid === selectedUid,
-      style: `transform:rotate(${rot}deg) translateY(${lift}px)` });
+      style: `transform:rotate(${rot}deg) translateY(${lift}px);z-index:${10 + i}` });
   }).join("");
+  const fc = incomingDamage(b);
+  const pips = Array.from({ length: b.maxCharge }, (_, i) =>
+    `<i class="${i < b.charge ? "on" : ""}"></i>`).join("");
+  const potionHTML = run.potions.map((pid, i) =>
+    `<button class="potion" data-potion="${i}" title="${POTIONS[pid].name}: ${POTIONS[pid].text}">
+       ${POTIONS[pid].icon}<small>${POTIONS[pid].name}</small></button>`).join("") ||
+    `<span class="potion empty">No potions</span>`;
+  const logHTML = b.log.slice(-1).map(l => `<div>📜 ${l}</div>`).join("");
   stage.innerHTML = `<div class="battle">
     <div class="arena">
       ${banner ? `<div class="turn-banner">${banner}</div>` : ""}
+      <div class="forecast">🌩 Incoming <b>${fc.total}</b> (${fc.hits} hits) · Block ${b.heroBlock} →
+        <b class="${fc.afterBlock ? "danger" : "safe"}">${fc.afterBlock} through</b></div>
       <div class="hero-side">
-        <div class="hero-figure">🧑‍✈️</div>
+        <div class="hero-figure">${heroArt()}</div>
         <div class="nameplate">Pip, Storm Courier
           <div class="hpbar"><i style="width:${100 * run.hp / run.maxHp}%"></i>
           <span>♥ ${run.hp}/${run.maxHp}</span></div>
@@ -176,10 +213,15 @@ function showBattle(banner = "") {
       </div>
       <div class="foes">${foeHTML}</div>
     </div>
+    <div class="combat-log">${logHTML}</div>
     <div class="hand-zone">
       <div class="energy-orb"><b>${b.energy}/${b.maxEnergy}</b><small>ENERGY</small></div>
+      <div class="storm-meter" title="Storm Charge: attacks deal +1 per Charge (max ${b.maxCharge}); decays 1 a turn">
+        <b>⚡ STORM ${b.charge}/${b.maxCharge}</b><span class="pips">${pips}</span>
+        <small>attacks +${b.charge}</small></div>
       <div class="pile draw"><b>${b.drawPile.length}</b><small>DRAW</small></div>
       <div class="hand">${handHTML}</div>
+      <div class="potion-row">${potionHTML}</div>
       <button id="end-turn">End Turn ⏭<br><small>Turn ${b.turn}</small></button>
       <div class="pile discard"><b>${b.discardPile.length}</b><small>DISCARD</small></div>
     </div>
@@ -191,6 +233,14 @@ function showBattle(banner = "") {
     el.onclick = () => clickFoe(Number(el.dataset.foe));
   });
   document.getElementById("end-turn").onclick = doEndTurn;
+  stage.querySelectorAll("[data-potion]").forEach(el => {
+    el.onclick = () => {
+      const pid = run.potions.splice(Number(el.dataset.potion), 1)[0];
+      const events = usePotion(run, battle, pid);
+      toast(`${POTIONS[pid].icon} ${POTIONS[pid].name} — ${POTIONS[pid].text}`);
+      sfx.reward(); showBattle(); animateEvents(events); afterBattleAction();
+    };
+  });
 }
 function floatNum(anchorEl, text, cls = "") {
   if (!anchorEl) return;
@@ -286,10 +336,16 @@ function showReward(gold, bonusRelic) {
       syncTopbar();
     }
   }
+  let potionNote = "";
+  if (run.potions.length < 3 && rng() < 0.55) {
+    const pid = Object.keys(POTIONS)[Math.floor(rng() * 3)];
+    run.potions.push(pid);
+    potionNote = `<p>${POTIONS[pid].icon} Potion found: <b>${POTIONS[pid].name}</b> — ${POTIONS[pid].text}.</p>`;
+  }
   stage.innerHTML = `<div class="panel-wrap">
     <div class="panel"><h2>🎉 Island cleared!</h2>
-      <p>The storm crew scatters. You collect <b>✦ ${gold} stamps</b>.${relicNote}</p>
-      <p><b>Draft 1 card</b> for your deck (${run.deck.length} cards):</p></div>
+      <p>The storm crew scatters. You collect <b>✦ ${gold} stamps</b>.${relicNote}${potionNote}</p>
+      <p><b>Draft 1 card</b> for your deck (${run.deck.length} cards) — watch the archetype tags:</p></div>
     <div class="choice-row">${picks.map(id =>
       cardHTML(makeCard(id))).join("")}</div>
     <button class="skip-btn" id="skip-reward">Skip — keep the deck lean</button>
@@ -333,8 +389,9 @@ function showRest() {
 }
 function showShop() {
   screen = "shop"; syncTopbar();
+  const discount = run.relics.some(r => r.id === "postmastersKey") ? 0.75 : 1;
   const stock = draftChoices(rng, 3).map(id => ({
-    id, price: CARDS[id].rarity === "rare" ? 150 : CARDS[id].rarity === "uncommon" ? 95 : 55,
+    id, price: Math.round((CARDS[id].rarity === "rare" ? 150 : CARDS[id].rarity === "uncommon" ? 95 : 55) * discount),
   }));
   const owned = new Set(run.relics.map(r => r.id));
   const relic = RELICS.find(r => !owned.has(r.id));
@@ -424,6 +481,30 @@ const EVENTS = [
             run.gold += 80; return "You win 80 stamps!";
           }
           run.hp = Math.max(1, run.hp - 10); return "The turtle was faster. Ouch."; } },
+    ] },
+  { art:"🗼", title:"The Lightning Lighthouse", body:"Its keeper charges the storm itself and sells the surplus.",
+    options:[
+      { label:"⚡ <b>Buy a Volt Flask</b> — 45 stamps, +2 Energy & Charge in a fight", run(){
+          if (run.gold < 45) return "Not enough stamps…";
+          run.gold -= 45; if (run.potions.length < 3) run.potions.push("voltFlask");
+          return "The flask hums against your ribs."; } },
+      { label:"🌩️ <b>Stand in the storm</b> — gain a Thunder card, lose 6 HP", run(){
+          run.hp = Math.max(1, run.hp - 6);
+          const pool = ["staticPost","lightningRod","thunderclap","stormCell"];
+          const id = pool[Math.floor(rng() * pool.length)];
+          run.deck.push(makeCard(id)); return `The lightning writes ${CARDS[id].name} into your deck!`; } },
+    ] },
+  { art:"📬", title:"The Dead-Letter Office", body:"A thousand undelivered letters. One of them has your name on it.",
+    options:[
+      { label:"✉️ <b>Open your letter</b> — upgrade a random card, gain 40 stamps", run(){
+          const pool = run.deck.filter(c => !c.upgraded);
+          if (pool.length) pool[Math.floor(rng() * pool.length)].upgraded = true;
+          run.gold += 40; return "Past-you left excellent advice and loose stamps."; } },
+      { label:"🔥 <b>Burn the pile</b> — remove a starter card, heal 10 HP", run(){
+          const idx = run.deck.findIndex(c => CARDS[c.id].rarity === "starter");
+          if (idx >= 0) run.deck.splice(idx, 1);
+          run.hp = Math.min(run.maxHp, run.hp + 10);
+          return "The smoke spells thank-you in three languages."; } },
     ] },
 ];
 function showEvent() {
@@ -518,12 +599,14 @@ setInterval(() => paintSky(canvas, performance.now() / 1000), 4000);
 
 /* ---------------- screenshot demo states (#shot=…) ---------------- */
 function demoRun() {
-  newRun();
+  newRun("thunder", 1);
+  seed = 424242;
   run.hp = 54; run.gold = 187; run.floor = 5; run.kills = 11;
   run.deck.push(makeCard("cycloneMail"), makeCard("stormNeedle", true),
     makeCard("goldenRoute"), makeCard("anchorDrop"), makeCard("updraft"),
     makeCard("kiteDuel"), makeCard("mendingTape"));
-  run.relics = [RELICS[0], RELICS[2], RELICS[4]];
+  run.relics = [RELICS[0], RELICS[2], RELICS[4], RELICS[6]];
+  run.potions = ["stormTea", "voltFlask", "inkBomb"];
   // walk the map to row 5 so done/available states read clearly
   let node = run.map.nodes.find(n => n.state === "available");
   for (let r = 0; r < 5 && node; r++) {
@@ -536,14 +619,18 @@ const shot = new URLSearchParams(location.hash.slice(1)).get("shot");
 if (shot === "battle") {
   demoRun();
   pendingNode = { kind: "elite", row: 5, id: pendingNode.id };
-  battle = startBattle(run, ["captainSquall", "inkImp"], rng);
+  battle = startBattle(run, ["captainSquall", "inkImp", "stormEel"], rng);
   battle.turn = 3; battle.energy = 2; battle.heroBlock = 9; battle.heroStr = 2;
+  battle.charge = 3;
   battle.foes[0].hp = 47; battle.foes[0].vuln = 2; battle.foes[0].moveIdx = 2;
   battle.foes[1].hp = 13; battle.foes[1].poison = 3; battle.foes[1].moveIdx = 0;
-  battle.hand = ["thunderSeal", "cycloneMail", "waxSeal", "kiteDuel", "tailwind"]
+  battle.foes[2].hp = 24; battle.foes[2].weak = 1; battle.foes[2].moveIdx = 0;
+  battle.hand = ["thunderSeal", "cycloneMail", "waxSeal", "kiteDuel", "staticPost", "tailwind"]
     .map((id, i) => makeCard(id, i === 2));
   battle.drawPile = run.deck.slice(0, 8);
   battle.discardPile = run.deck.slice(8, 13);
+  battle.log = ["Played Static Post — Storm Charge 3/5.", "Captain Squall is Vulnerable.",
+    "Ink Imp takes 3 Venom damage."];
   showBattle("💀 Elite crew — Captain Squall wants your satchel!");
 } else if (shot === "map") {
   demoRun(); showMap();
@@ -557,12 +644,15 @@ if (shot === "battle") {
   pendingNode = { kind: "boss", row: 8, id: pendingNode.id };
   battle = startBattle(run, ["postmaster"], rng);
   battle.turn = 6; battle.energy = 3; battle.heroBlock = 14; battle.heroStr = 3;
+  battle.charge = 4;
   battle.foes[0].hp = 88; battle.foes[0].vuln = 1; battle.foes[0].str = 4;
   battle.foes[0].moveIdx = 4;
-  battle.hand = ["finalDelivery", "monsoon", "stormSail", "glassKite", "secondStamp"]
+  battle.hand = ["finalDelivery", "monsoon", "stormSail", "glassKite", "heldLetter", "secondStamp"]
     .map((id, i) => makeCard(id, i === 0));
   battle.drawPile = run.deck.slice(0, 6);
   battle.discardPile = run.deck.slice(6, 12);
+  battle.log = ["Played Lightning Rod — Storm Charge 4/5.", "The Postmaster gains Strength.",
+    "FINAL NOTICE is coming: block or die."];
   showBattle("👑 FINAL NOTICE — survive the Postmaster's stamp!");
 } else {
   newRun(); showTitle();

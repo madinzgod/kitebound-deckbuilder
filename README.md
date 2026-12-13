@@ -6,17 +6,22 @@
 
 **Kitebound — Deck of the Storm Post.** A complete roguelike deckbuilder in the
 browser: you are Pip, a kite courier climbing nine floating post-islands to
-deliver the last letter to the Undeliverable Postmaster. Every fight is a card
-battle — 3 Energy a turn, a fanned hand, draw and discard piles, Block,
-Strength, Vulnerable, Weak and Venom — and every foe telegraphs its next move
-with an honest intent badge. Win and you draft 1 of 3 new cards from a pool of
-28 (commons, uncommons, rares, all upgradable); between fights you route across
-a branching island map through elite crews, rest islets (heal or smith a card
-forever), stamp shops (buy cards and relics, shred starters), strange-letter
-events and lost parcels. Six relics bend the rules, nine foe types escalate
-from Puff Sprites to Captain Squall, and the Postmaster ends runs with a
-22-damage FINAL NOTICE. Keyboard: 1–9 play cards, E ends the turn, M the map.
-Synth sound effects, painted canvas sky, no network, no build step.
+deliver the last letter to the Undeliverable Postmaster. Pick one of three
+archetypes — Tailwind (draw and Retain), Thunder (Storm Charge: every Charge
+adds +1 to your attacks) or Waxguard (Block that bites) — and an Ascension
+level 0–3, then fight card battles with 3 Energy a turn, a fanned hand, draw
+and discard piles, potions, Block, Strength, Vulnerable, Weak, Venom, honest
+enemy intents and a live incoming-damage forecast. Win and you draft 1 of 3
+new cards from a pool of 45 (commons, uncommons, rares, all upgradable, tagged
+by archetype); between fights you route across a branching island map through
+elite crews, rest islets (heal or smith a card forever), stamp shops (buy
+cards and relics, shred starters), strange-letter events and lost parcels.
+Ten relics bend the rules, twelve hand-drawn foe types escalate from Puff
+Sprites to Captain Squall, the Thunder Roc and the Stamp Collector, and the
+Postmaster ends runs with a 22-damage FINAL NOTICE. Every figure and card
+scene is original inline SVG art; keyboard: 1–9 play cards, E ends the turn,
+M the map. Synth sound effects, painted storm-dusk canvas sky, no network,
+no build step.
 
 ## Run it
 
